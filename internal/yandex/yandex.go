@@ -365,6 +365,67 @@ func (c *Client) DownloadTrackBytes(trackID, codec string, bitrate int) ([]byte,
 	return data, nil
 }
 
+// UserLikesTracks retrieves tracks liked by the user
+func (c *Client) UserLikesTracks() ([]Track, error) {
+	endpoint := fmt.Sprintf("%s/users/%s/likes/tracks", baseURL, "me")
+
+	// Create request
+	req, err := http.NewRequest("GET", endpoint, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+
+	// Set headers
+	req.Header.Set("Authorization", "OAuth "+c.Token)
+
+	// Make the request
+	resp, err := c.HTTPClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to make request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	// Read response body
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read response body: %w", err)
+	}
+
+	// Check for non-200 status code
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(body))
+	}
+
+	// Parse JSON response
+	var result struct {
+		Result struct {
+			Library struct {
+				Tracks []struct {
+					ID      string `json:"id"`
+					AlbumID string `json:"albumId"`
+				} `json:"tracks"`
+			} `json:"tracks"`
+		} `json:"result"`
+	}
+
+	if err := json.Unmarshal(body, &result); err != nil {
+		return nil, fmt.Errorf("failed to parse JSON response: %w", err)
+	}
+
+	// Extract track IDs
+	trackIDs := make([]string, len(result.Result.Library.Tracks))
+	for i, track := range result.Result.Library.Tracks {
+		if track.AlbumID != "" {
+			trackIDs[i] = track.ID + ":" + track.AlbumID
+		} else {
+			trackIDs[i] = track.ID
+		}
+	}
+
+	// Fetch detailed track information
+	return c.FetchTracks(trackIDs)
+}
+
 // PrintTracks prints track information to stdout
 func (sr *SearchResult) PrintTracks() {
 	fmt.Printf("Found %d tracks:\n", sr.Tracks.Total)

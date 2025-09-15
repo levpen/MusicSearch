@@ -16,12 +16,46 @@ func main() {
 	client := yandex.NewClient()
 
 	for {
-		fmt.Println("\nEnter search query (or 'q' to quit): ")
+		fmt.Println("\nEnter search query (or 'q' to quit, 'likes' to get liked tracks): ")
 		query, _ := reader.ReadString('\n')
 		query = strings.TrimSpace(query)
 
 		if query == "q" {
 			break
+		}
+
+		if query == "likes" {
+			// Get user's liked tracks
+			fmt.Println("Fetching your liked tracks...")
+			tracks, err := client.UserLikesTracks()
+			if err != nil {
+				fmt.Printf("Failed to fetch liked tracks: %v\n", err)
+				continue
+			}
+
+			fmt.Printf("Found %d liked tracks:\n", len(tracks))
+			for i, track := range tracks {
+				artistNames := ""
+				for j, artist := range track.Artists {
+					if j > 0 {
+						artistNames += ", "
+					}
+					artistNames += artist.Name
+				}
+
+				albumTitle := ""
+				if len(track.Albums) > 0 {
+					albumTitle = track.Albums[0].Title
+				}
+
+				durationSec := track.DurationMs / 1000
+				minutes := durationSec / 60
+				seconds := durationSec % 60
+
+				fmt.Printf("%d. %s - %s (%s) [%d:%02d]\n",
+					i+1, artistNames, track.Title, albumTitle, minutes, seconds)
+			}
+			continue
 		}
 
 		// Search for tracks
