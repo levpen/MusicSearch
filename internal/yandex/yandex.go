@@ -21,6 +21,7 @@ var signSalt = "XGRlBW9FXlekgbPrRHuSiA"
 type Client struct {
 	HTTPClient *http.Client
 	Token      string
+	UserID     string
 }
 
 // Track represents a music track
@@ -56,12 +57,83 @@ type DownloadInfo struct {
 	DirectLink    string `json:"-"`
 }
 
+// Account represents user account information
+type Account struct {
+	UID       int    `json:"uid"`
+	Login     string `json:"login"`
+	FullName  string `json:"full_name"`
+	FirstName string `json:"first_name"`
+	LastName  string `json:"second_name"`
+}
+
+// Status represents account status information
+type Status struct {
+	Account Account `json:"account"`
+}
+
 // NewClient creates a new Yandex Music API client
-func NewClient() *Client {
-	return &Client{
+func NewClient() (*Client, error) {
+	client := &Client{
 		HTTPClient: &http.Client{},
 		Token:      "y0__xCBu4-mqveAAhje-AYgoay1phRoh2M3Q7p3mE4sWStvQOd-BNeDjw",
 	}
+
+	// Initialize account status to get user ID
+	status, err := client.AccountStatus()
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize account status: %w", err)
+	}
+	
+	client.UserID = fmt.Sprintf("%d", status.Account.UID)
+	return client, nil
+}
+
+// AccountStatus retrieves account status information
+func (c *Client) AccountStatus() (*Status, error) {
+	endpoint := fmt.Sprintf("%s/account/status", baseURL)
+
+	// Create request
+	req, err := http.NewRequest("GET", endpoint, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+
+	// Add authorization header
+	req.Header.Set("Authorization", "OAuth "+c.Token)
+
+	// Make the request
+	resp, err := c.HTTPClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to make request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	// Read response body
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read response body: %w", err)
+	}
+
+	// Check for non-200 status code
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(body))
+	}
+
+	// Parse JSON response
+	var result struct {
+		Result Status `json:"result"`
+	}
+
+	if err := json.Unmarshal(body, &result); err != nil {
+		return nil, fmt.Errorf("failed to parse JSON response: %w", err)
+	}
+
+	// Set the user ID from the account if not already set
+	if c.UserID == "" {
+		c.UserID = fmt.Sprintf("%d", result.Result.Account.UID)
+	}
+
+	return &result.Result, nil
 }
 
 // FetchTracks retrieves detailed track information by track IDs
@@ -365,9 +437,84 @@ func (c *Client) DownloadTrackBytes(trackID, codec string, bitrate int) ([]byte,
 	return data, nil
 }
 
+// PlayAudio sends the current state of the playing track
+func (c *Client) PlayAudio(
+	trackID string,
+	from string,
+	albumID string,
+	playlistID string,
+	fromCache bool,
+	playID string,
+	uid string,
+	timestamp string,
+	trackLengthSeconds int,
+	totalPlayedSeconds int,
+	endPositionSeconds int,
+	clientNow string,
+) (bool, error) {
+	endpoint := fmt.Sprintf("%s/play-audio", baseURL)
+
+	// If uid is not provided, use the client's user ID
+	if uid == "" && c.UserID != "" {
+		uid = c.UserID
+	}
+
+	// Prepare form data
+	data := url.Values{}
+	data.Set("track-id", trackID)
+	data.Set("from-cache", fmt.Sprintf("%t", fromCache))
+	data.Set("from", from)
+	data.Set("play-id", playID)
+	data.Set("uid", uid)
+	data.Set("timestamp", timestamp)
+	data.Set("track-length-seconds", fmt.Sprintf("%d", trackLengthSeconds))
+	data.Set("total-played-seconds", fmt.Sprintf("%d", totalPlayedSeconds))
+	data.Set("end-position-seconds", fmt.Sprintf("%d", endPositionSeconds))
+	data.Set("album-id", albumID)
+	data.Set("playlist-id", playlistID)
+	data.Set("client-now", clientNow)
+
+	// Create request
+	req, err := http.NewRequest("POST", endpoint, strings.NewReader(data.Encode()))
+	if err != nil {
+		return false, fmt.Errorf("failed to create request: %w", err)
+	}
+
+	// Set headers
+	req.Header.Set("Authorization", "OAuth "+c.Token)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	// Make the request
+	resp, err := c.HTTPClient.Do(req)
+	if err != nil {
+		return false, fmt.Errorf("failed to make request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	// Read response body
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return false, fmt.Errorf("failed to read response body: %w", err)
+	}
+
+	// Check for non-200 status code
+	if resp.StatusCode != http.StatusOK {
+		return false, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(body))
+	}
+
+	// Check if the response is "ok"
+	result := string(body)
+	return result == "ok", nil
+}
+
 // UserLikesTracks retrieves tracks liked by the user
 func (c *Client) UserLikesTracks() ([]Track, error) {
-	endpoint := fmt.Sprintf("%s/users/%s/likes/tracks", baseURL, "me")
+	// Ensure we have a user ID
+	if c.UserID == "" {
+		return nil, fmt.Errorf("user ID is not set, please initialize the client properly")
+	}
+
+	endpoint := fmt.Sprintf("%s/users/%s/likes/tracks", baseURL, c.UserID)
 
 	// Create request
 	req, err := http.NewRequest("GET", endpoint, nil)
@@ -430,6 +577,32 @@ func (c *Client) UserLikesTracks() ([]Track, error) {
 func (sr *SearchResult) PrintTracks() {
 	fmt.Printf("Found %d tracks:\n", sr.Tracks.Total)
 	for i, track := range sr.Tracks.Tracks {
+		artistNames := ""
+		for j, artist := range track.Artists {
+			if j > 0 {
+				artistNames += ", "
+			}
+			artistNames += artist.Name
+		}
+
+		albumTitle := ""
+		if len(track.Albums) > 0 {
+			albumTitle = track.Albums[0].Title
+		}
+
+		durationSec := track.DurationMs / 1000
+		minutes := durationSec / 60
+		seconds := durationSec % 60
+
+		fmt.Printf("%d. %s - %s (%s) [%d:%02d]\n",
+			i+1, artistNames, track.Title, albumTitle, minutes, seconds)
+	}
+}
+
+// PrintTracks prints a list of tracks to stdout
+func PrintTracks(tracks []Track) {
+	fmt.Printf("Found %d liked tracks:\n", len(tracks))
+	for i, track := range tracks {
 		artistNames := ""
 		for j, artist := range track.Artists {
 			if j > 0 {

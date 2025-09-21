@@ -13,7 +13,11 @@ func main() {
 	reader := bufio.NewReader(os.Stdin)
 
 	// Create Yandex Music client
-	client := yandex.NewClient()
+	client, err := yandex.NewClient()
+	if err != nil {
+		fmt.Printf("Failed to create Yandex client: %v\n", err)
+		return
+	}
 
 	for {
 		fmt.Println("\nEnter search query (or 'q' to quit, 'likes' to get liked tracks): ")
@@ -113,8 +117,8 @@ func main() {
 				seconds := durationSec % 60
 				fmt.Printf("Duration: %d:%02d\n", minutes, seconds)
 
-				fmt.Printf("\nDownloading track: %s\n", trackID)
-				err = client.DownloadTrack(trackID, "test.mp3", "mp3", 192)
+				fmt.Printf("\nDownloading track: %s_%s\n", track.Title, strings.Join(artistNames, "_"))
+				err = client.DownloadTrack(trackID, fmt.Sprintf("%s_%s.mp3", track.Title, strings.Join(artistNames, "_")), "mp3", 192)
 				if err != nil {
 					fmt.Printf("Failed to download file: %v\n", err)
 				}
