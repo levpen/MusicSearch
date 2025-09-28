@@ -21,7 +21,11 @@ func main() {
 	fmt.Println("Music Search CLI - Available commands:")
 	fmt.Println("  search <query> - Search for tracks")
 	fmt.Println("  liked tracks - Get liked tracks")
-	fmt.Println("  like <track_id> - Like a track by ID")
+	fmt.Println("  liked albums - Get liked albums")
+	fmt.Println("  liked artists - Get liked artists")
+	fmt.Println("  liked playlists - Get liked playlists")
+	fmt.Println("  like <entity_type> <id> - Like an entity (track, album, artist, playlist) by ID")
+	fmt.Println("  unlike <entity_type> <id> - Unlike an entity (track, album, artist, playlist) by ID")
 	fmt.Println("  download <track_id> - Download a track by ID")
 	fmt.Println("  fetch <object_type> <id1,id2,...> - Fetch objects by type and IDs (tracks, albums, artists, playlists)")
 	fmt.Println("  tracks <id1,id2,...> - Fetch tracks by IDs")
@@ -67,12 +71,13 @@ func main() {
 
 		case "liked":
 			if len(parts) < 2 {
-				fmt.Println("Usage: liked tracks")
+				fmt.Println("Usage: liked tracks/albums/artists/playlists")
 				continue
 			}
 			subCommand := parts[1]
 
-			if subCommand == "tracks" {
+			switch subCommand {
+			case "tracks":
 				// Get user's liked tracks
 				fmt.Println("Fetching your liked tracks...")
 				tracks, err := client.UserLikesTracks()
@@ -103,34 +108,128 @@ func main() {
 					fmt.Printf("%d. %s - %s (%s) [%d:%02d]\n",
 						i+1, artistNames, track.Title, albumTitle, minutes, seconds)
 				}
-			} else if subCommand == "albums" {
-				_, err := client.UserLikesAlbums()
+			case "albums":
+				// Get user's liked albums
+				fmt.Println("Fetching your liked albums...")
+				albums, err := client.UserLikesAlbums(false)
 				if err != nil {
 					fmt.Printf("Failed to fetch liked albums: %v\n", err)
 					continue
 				}
+
+				fmt.Printf("Found %d liked albums:\n", len(albums))
+				for i, album := range albums {
+					fmt.Printf("%d. %s - %s (ID: %s)\n", i+1, album.Artists[0].Name, album.Title, album.ID)
+				}
+			case "artists":
+				// Get user's liked artists
+				fmt.Println("Fetching your liked artists...")
+				artists, err := client.UserLikesArtists()
+				if err != nil {
+					fmt.Printf("Failed to fetch liked artists: %v\n", err)
+					continue
+				}
+
+				fmt.Printf("Found %d liked artists:\n", len(artists))
+				for i, artist := range artists {
+					fmt.Printf("%d. %s (ID: %s)\n", i+1, artist.Name, artist.ID)
+				}
+			case "playlists":
+				// Get user's liked playlists
+				fmt.Println("Fetching your liked playlists...")
+				playlists, err := client.UserLikesPlaylists()
+				if err != nil {
+					fmt.Printf("Failed to fetch liked playlists: %v\n", err)
+					continue
+				}
+
+				fmt.Printf("Found %d liked playlists:\n", len(playlists))
+				for i, playlist := range playlists {
+					fmt.Printf("%d. %s by %s (ID: %s)\n", i+1, playlist.Title, playlist.Owner.Name, playlist.Kind)
+				}
+			default:
+				fmt.Printf("Unknown liked entity type: %s\n", subCommand)
+				fmt.Println("Supported entity types: tracks, albums, artists, playlists")
 			}
 
 		case "like":
-			if len(parts) < 2 {
-				fmt.Println("Usage: like <track_id>")
+			if len(parts) < 3 {
+				fmt.Println("Usage: like <entity_type> <id>")
+				fmt.Println("  entity_type: track, album, artist, playlist")
 				continue
 			}
 
-			trackID := parts[1]
-			fmt.Printf("Liking track with ID: %s\n", trackID)
+			entityType := parts[1]
+			entityID := parts[2]
+			fmt.Printf("Liking %s with ID: %s\n", entityType, entityID)
 
-			// Add the track to liked tracks
-			success, err := client.UserLikesTracksAdd([]string{trackID})
+			var success bool
+			var err error
+
+			switch entityType {
+			case "track":
+				success, err = client.UserLikesTracksAdd([]string{entityID})
+			case "album":
+				success, err = client.UserLikesAlbumsAdd([]string{entityID})
+			case "artist":
+				success, err = client.UserLikesArtistsAdd([]string{entityID})
+			case "playlist":
+				success, err = client.UserLikesPlaylistsAdd([]string{entityID})
+			default:
+				fmt.Printf("Unknown entity type: %s\n", entityType)
+				fmt.Println("Supported entity types: track, album, artist, playlist")
+				continue
+			}
+
 			if err != nil {
-				fmt.Printf("Failed to like track: %v\n", err)
+				fmt.Printf("Failed to like %s: %v\n", entityType, err)
 				continue
 			}
 
 			if success {
-				fmt.Printf("Successfully liked track with ID: %s\n", trackID)
+				fmt.Printf("Successfully liked %s with ID: %s\n", entityType, entityID)
 			} else {
-				fmt.Printf("Failed to like track with ID: %s\n", trackID)
+				fmt.Printf("Failed to like %s with ID: %s\n", entityType, entityID)
+			}
+
+		case "unlike":
+			if len(parts) < 3 {
+				fmt.Println("Usage: unlike <entity_type> <id>")
+				fmt.Println("  entity_type: track, album, artist, playlist")
+				continue
+			}
+
+			entityType := parts[1]
+			entityID := parts[2]
+			fmt.Printf("Unliking %s with ID: %s\n", entityType, entityID)
+
+			var success bool
+			var err error
+
+			switch entityType {
+			case "track":
+				success, err = client.UserLikesTracksRemove([]string{entityID})
+			case "album":
+				success, err = client.UserLikesAlbumsRemove([]string{entityID})
+			case "artist":
+				success, err = client.UserLikesArtistsRemove([]string{entityID})
+			case "playlist":
+				success, err = client.UserLikesPlaylistsRemove([]string{entityID})
+			default:
+				fmt.Printf("Unknown entity type: %s\n", entityType)
+				fmt.Println("Supported entity types: track, album, artist, playlist")
+				continue
+			}
+
+			if err != nil {
+				fmt.Printf("Failed to unlike %s: %v\n", entityType, err)
+				continue
+			}
+
+			if success {
+				fmt.Printf("Successfully unliked %s with ID: %s\n", entityType, entityID)
+			} else {
+				fmt.Printf("Failed to unlike %s with ID: %s\n", entityType, entityID)
 			}
 
 		case "download":
@@ -258,7 +357,11 @@ func main() {
 			fmt.Println("Available commands:")
 			fmt.Println("  search <query> - Search for tracks")
 			fmt.Println("  liked tracks - Get liked tracks")
-			fmt.Println("  like <track_id> - Like a track by ID")
+			fmt.Println("  liked albums - Get liked albums")
+			fmt.Println("  liked artists - Get liked artists")
+			fmt.Println("  liked playlists - Get liked playlists")
+			fmt.Println("  like <entity_type> <id> - Like an entity (track, album, artist, playlist) by ID")
+			fmt.Println("  unlike <entity_type> <id> - Unlike an entity (track, album, artist, playlist) by ID")
 			fmt.Println("  download <track_id> - Download a track by ID")
 			fmt.Println("  fetch <object_type> <id1,id2,...> - Fetch objects by type and IDs (tracks, albums, artists, playlists)")
 			fmt.Println("  tracks <id1,id2,...> - Fetch tracks by IDs")

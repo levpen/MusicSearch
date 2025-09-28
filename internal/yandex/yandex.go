@@ -235,6 +235,7 @@ type Label struct {
 }
 
 type Playlist struct {
+	ID                    json.Number      `json:"id"`
 	Owner                 *User            `json:"owner,omitempty"`
 	Cover                 *Cover           `json:"cover,omitempty"`
 	MadeFor               *MadeFor         `json:"madeFor,omitempty"`
@@ -410,6 +411,23 @@ type Account struct {
 
 type MusicObject interface {
 	Track | Album | Artist | Playlist
+	GetID() json.Number
+}
+
+func (obj Track) GetID() json.Number {
+	return obj.ID
+}
+
+func (obj Album) GetID() json.Number {
+	return obj.ID
+}
+
+func (obj Artist) GetID() json.Number {
+	return obj.ID
+}
+
+func (obj Playlist) GetID() json.Number {
+	return obj.ID
 }
 
 // NewClient creates a new Yandex Music API client
@@ -596,8 +614,8 @@ func (c *Client) Artists(artistIds []string) ([]Artist, error) {
 	return getMusicObjects[Artist](c, "artist", artistIds)
 }
 
-func (c *Client) PlaylistsList(playlistIds []string) ([]Album, error) {
-	return getMusicObjects[Album](c, "album", playlistIds)
+func (c *Client) PlaylistsList(playlistIds []string) ([]Playlist, error) {
+	return getMusicObjects[Playlist](c, "album", playlistIds)
 }
 
 // Search searches for tracks by query
@@ -861,61 +879,88 @@ func (c *Client) PlayAudio(
 	return true, nil
 }
 
-func (c *Client) getLikes(objectType string) (json.RawMessage, error) {
+func (c *Client) getLikes(objectType string, params *url.Values) (json.RawMessage, error) {
 	if c.UserID == "" {
 		return nil, fmt.Errorf("user ID is not set, please initialize the client properly")
 	}
 
 	endpoint := fmt.Sprintf("%s/users/%s/likes/%ss", baseURL, c.UserID, objectType)
 
-	resp, err := c.get(endpoint, nil)
+	resp, err := c.get(endpoint, params)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get liked %ss: %w", objectType, err)
 	}
 	return resp, nil
 }
 
+func getLikesMusicObjects[T MusicObject](c *Client, objectType string, params *url.Values) ([]string, error) {
+	resp, err := c.getLikes(objectType, params)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get liked %ss: %w", objectType, err)
+	}
+
+	var musicObjects []T
+	if objectType == "track" {
+		var trackLibrary struct {
+			Library struct {
+				Tracks []T `json:"tracks"`
+			} `json:"library"`
+		}
+		if err := json.Unmarshal(resp, &trackLibrary); err != nil {
+			return nil, fmt.Errorf("failed to parse JSON response: %w", err)
+		}
+		musicObjects = trackLibrary.Library.Tracks
+	} else {
+		if err := json.Unmarshal(resp, &musicObjects); err != nil {
+			return nil, fmt.Errorf("failed to parse JSON response: %w", err)
+		}
+	}
+
+	ids := make([]string, len(musicObjects))
+	for i, obj := range musicObjects {
+		ids[i] = obj.GetID().String()
+	}
+
+	return ids, nil
+}
+
 // UserLikesTracks retrieves tracks liked by the user
 func (c *Client) UserLikesTracks() ([]Track, error) {
-	resp, err := c.getLikes("track")
+	trackIds, err := getLikesMusicObjects[Track](c, "track", nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get liked tracks: %w", err)
 	}
 
-	// Parse JSON response
-	var result struct {
-		Library struct {
-			Tracks []struct {
-				ID      string `json:"id"`
-				AlbumID string `json:"albumId"`
-			} `json:"tracks"`
-		} `json:"library"`
-	}
-
-	if err := json.Unmarshal(resp, &result); err != nil {
-		return nil, fmt.Errorf("failed to parse JSON response: %w", err)
-	}
-
-	// Extract track IDs
-	trackIDs := make([]string, len(result.Library.Tracks))
-	for i, track := range result.Library.Tracks {
-		if track.AlbumID != "" {
-			trackIDs[i] = track.ID + ":" + track.AlbumID
-		} else {
-			trackIDs[i] = track.ID
-		}
-	}
-
-	// Fetch detailed track information
-	return c.Tracks(trackIDs)
+	return c.Tracks(trackIds)
 }
 
-func (c *Client) UserLikesAlbums() ([]Album, error) {
-	_, err := c.getLikes("album")
+func (c *Client) UserLikesAlbums(rich bool) ([]Album, error) {
+	params := url.Values{}
+	params.Add("rich", fmt.Sprintf("%t", rich))
+	albumIds, err := getLikesMusicObjects[Album](c, "album", &params)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get liked albums: %w", err)
 	}
-	return []Album{}, nil
+
+	return c.Albums(albumIds)
+}
+
+func (c *Client) UserLikesArtists() ([]Artist, error) {
+	artistIds, err := getLikesMusicObjects[Artist](c, "artist", nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get liked artists: %w", err)
+	}
+
+	return c.Artists(artistIds)
+}
+
+func (c *Client) UserLikesPlaylists() ([]Playlist, error) {
+	playlistIds, err := getLikesMusicObjects[Playlist](c, "playlist", nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get liked playlists: %w", err)
+	}
+
+	return c.PlaylistsList(playlistIds)
 }
 
 func (c *Client) likeAction(objectType string, ids []string, remove bool) (bool, error) {
@@ -927,14 +972,14 @@ func (c *Client) likeAction(objectType string, ids []string, remove bool) (bool,
 	if remove {
 		action = "remove"
 	}
-	endpoint := fmt.Sprintf("%s/users/%s/%ss/tracks/%s", baseURL, c.UserID, objectType, action)
+	endpoint := fmt.Sprintf("%s/users/%s/likes/%ss/%s", baseURL, c.UserID, objectType, action)
 
 	data := url.Values{}
-	data.Set("trackIds", strings.Join(ids, ","))
+	data.Set(fmt.Sprintf("%sIds", objectType), strings.Join(ids, ","))
 
 	_, err := c.post(endpoint, &data)
 	if err != nil {
-		return false, fmt.Errorf("failed to like tracks: %w", err)
+		return false, fmt.Errorf("failed to like %s: %w", objectType, err)
 	}
 
 	return true, nil
@@ -962,6 +1007,14 @@ func (c *Client) UserLikesPlaylistsAdd(playlistIds []string) (bool, error) {
 
 func (c *Client) UserLikesPlaylistsRemove(playlistIds []string) (bool, error) {
 	return c.likeAction("playlist", playlistIds, true)
+}
+
+func (c *Client) UserLikesArtistsAdd(artistIds []string) (bool, error) {
+	return c.likeAction("artist", artistIds, false)
+}
+
+func (c *Client) UserLikesArtistsRemove(artistIds []string) (bool, error) {
+	return c.likeAction("artist", artistIds, true)
 }
 
 // PrintTracks prints track information to stdout
