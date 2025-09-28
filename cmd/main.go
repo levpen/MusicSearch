@@ -19,6 +19,12 @@ func main() {
 		return
 	}
 
+	res, err := client.UserLikesTracksAdd([]string{"26413511"})
+	if err != nil {
+		fmt.Println(err)
+	}
+	fmt.Println(res)
+
 	for {
 		fmt.Println("\nEnter search query (or 'q' to quit, 'likes' to get liked tracks): ")
 		query, _ := reader.ReadString('\n')

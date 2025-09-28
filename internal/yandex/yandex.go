@@ -1,13 +1,11 @@
 package yandex
 
 import (
-	"bytes"
 	"crypto/md5"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -22,20 +20,27 @@ type Client struct {
 	HTTPClient *http.Client
 	Token      string
 	UserID     string
+	Account    *Account
 }
 
 // Track represents a music track
 type Track struct {
-	ID      json.Number `json:"id"`
-	Title   string      `json:"title"`
-	Artists []struct {
-		Name string `json:"name"`
-	} `json:"artists"`
-	Albums []struct {
-		Title string `json:"title"`
-	} `json:"albums"`
-	DurationMs int  `json:"durationMs"`
-	Available  bool `json:"available"`
+	ID         json.Number `json:"id"`
+	Title      string      `json:"title"`
+	Artists    []Artist    `json:"artists"`
+	Albums     []Album     `json:"albums"`
+	DurationMs int         `json:"durationMs"`
+	Available  bool        `json:"available"`
+}
+
+type Album struct {
+	ID    json.Number `json:"id"`
+	Title string      `json:"title"`
+}
+
+type Artist struct {
+	ID   json.Number `json:"id"`
+	Name string      `json:"name"`
 }
 
 // SearchResult represents the result of a search query
@@ -66,11 +71,6 @@ type Account struct {
 	LastName  string `json:"second_name"`
 }
 
-// Status represents account status information
-type Status struct {
-	Account Account `json:"account"`
-}
-
 // NewClient creates a new Yandex Music API client
 func NewClient() (*Client, error) {
 	client := &Client{
@@ -79,23 +79,25 @@ func NewClient() (*Client, error) {
 	}
 
 	// Initialize account status to get user ID
-	status, err := client.AccountStatus()
+	account, err := client.AccountStatus()
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize account status: %w", err)
 	}
-	
-	client.UserID = fmt.Sprintf("%d", status.Account.UID)
+
+	client.UserID = fmt.Sprintf("%d", account.UID)
+	client.Account = account
 	return client, nil
 }
 
-// AccountStatus retrieves account status information
-func (c *Client) AccountStatus() (*Status, error) {
-	endpoint := fmt.Sprintf("%s/account/status", baseURL)
-
-	// Create request
+func (c *Client) get(endpoint string, params *url.Values) (json.RawMessage, error) {
 	req, err := http.NewRequest("GET", endpoint, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+
+	// Add query parameters
+	if params != nil {
+		req.URL.RawQuery = params.Encode()
 	}
 
 	// Add authorization header
@@ -119,38 +121,29 @@ func (c *Client) AccountStatus() (*Status, error) {
 		return nil, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(body))
 	}
 
-	// Parse JSON response
 	var result struct {
-		Result Status `json:"result"`
+		Result json.RawMessage `json:"result"`
 	}
 
 	if err := json.Unmarshal(body, &result); err != nil {
 		return nil, fmt.Errorf("failed to parse JSON response: %w", err)
 	}
 
-	// Set the user ID from the account if not already set
-	if c.UserID == "" {
-		c.UserID = fmt.Sprintf("%d", result.Result.Account.UID)
-	}
-
-	return &result.Result, nil
+	return result.Result, nil
 }
 
-// FetchTracks retrieves detailed track information by track IDs
-func (c *Client) FetchTracks(trackIds []string) ([]Track, error) {
-	endpoint := fmt.Sprintf("%s/tracks", baseURL)
-
-	// Prepare form data
-	data := url.Values{}
-	data.Set("track-ids", strings.Join(trackIds, ","))
-
-	// Create request
+func (c *Client) post(endpoint string, data *url.Values) (json.RawMessage, error) {
 	req, err := http.NewRequest("POST", endpoint, strings.NewReader(data.Encode()))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 
-	// Set headers
+	// Add query parameters
+	if data != nil {
+		req.URL.RawQuery = (*data).Encode()
+	}
+
+	// Add authorization header
 	req.Header.Set("Authorization", "OAuth "+c.Token)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
@@ -172,23 +165,66 @@ func (c *Client) FetchTracks(trackIds []string) ([]Track, error) {
 		return nil, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(body))
 	}
 
-	// Parse JSON response
 	var result struct {
-		Result []Track `json:"result"`
+		Result json.RawMessage `json:"result"`
 	}
-
-	// Debug logging
-	var prettyJSON bytes.Buffer
-	if err := json.Indent(&prettyJSON, body, "", "\t"); err != nil {
-		return nil, fmt.Errorf("test %w", err)
-	}
-	log.Println(prettyJSON.String())
 
 	if err := json.Unmarshal(body, &result); err != nil {
 		return nil, fmt.Errorf("failed to parse JSON response: %w", err)
 	}
 
 	return result.Result, nil
+}
+
+// AccountStatus retrieves account status information
+func (c *Client) AccountStatus() (*Account, error) {
+	endpoint := fmt.Sprintf("%s/account/status", baseURL)
+
+	resp, err := c.get(endpoint, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get accout status: %w", err)
+	}
+
+	// Parse JSON response
+	var result struct {
+		Account Account `json:"account"`
+	}
+
+	if err := json.Unmarshal(resp, &result); err != nil {
+		return nil, fmt.Errorf("failed to parse JSON response: %w", err)
+	}
+
+	return &result.Account, nil
+}
+
+// FetchTracks retrieves detailed track information by track IDs
+func (c *Client) FetchTracks(trackIds []string) ([]Track, error) {
+	endpoint := fmt.Sprintf("%s/tracks", baseURL)
+
+	// Prepare form data
+	data := url.Values{}
+	data.Set("track-ids", strings.Join(trackIds, ","))
+
+	resp, err := c.post(endpoint, &data)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch tracks: %w", err)
+	}
+
+	// Parse JSON response
+	var result []Track
+
+	// Debug logging
+	// var prettyJSON bytes.Buffer
+	// if err := json.Indent(&prettyJSON, body, "", "\t"); err != nil {
+	// 	return nil, fmt.Errorf("test %w", err)
+	// }
+	// log.Println(prettyJSON.String())
+
+	if err := json.Unmarshal(resp, &result); err != nil {
+		return nil, fmt.Errorf("failed to parse JSON response: %w", err)
+	}
+
+	return result, nil
 }
 
 // Search searches for tracks by query
@@ -201,97 +237,45 @@ func (c *Client) Search(query string) (*SearchResult, error) {
 	params.Add("page", "0")
 	params.Add("nocorrect", "false")
 
-	req, err := http.NewRequest("GET", endpoint, nil)
+	resp, err := c.get(endpoint, &params)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-
-	// Add query parameters
-	req.URL.RawQuery = params.Encode()
-
-	// Add authorization header
-	req.Header.Set("Authorization", "OAuth "+c.Token)
-
-	// Make the request
-	resp, err := c.HTTPClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to make request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	// Read response body
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response body: %w", err)
-	}
-
-	// bodyStr := string(body)
-	// log.Println(bodyStr)
-
-	// Check for non-200 status code
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(body))
+		return nil, fmt.Errorf("failed to get search results: %w", err)
 	}
 
 	// Parse JSON response
-	var result struct {
-		Result SearchResult `json:"result"`
-	}
+	var result SearchResult
 
 	// Debug logging
-	var prettyJSON bytes.Buffer
-	if err := json.Indent(&prettyJSON, body, "", "\t"); err != nil {
-		return nil, fmt.Errorf("test %w", err)
-	}
-	log.Println(string(prettyJSON.Bytes()))
+	// var prettyJSON bytes.Buffer
+	// if err := json.Indent(&prettyJSON, resp, "", "\t"); err != nil {
+	// 	return nil, fmt.Errorf("test %w", err)
+	// }
+	// log.Println(string(prettyJSON.Bytes()))
 
-	if err := json.Unmarshal(body, &result); err != nil {
+	if err := json.Unmarshal(resp, &result); err != nil {
 		return nil, fmt.Errorf("failed to parse JSON response: %w", err)
 	}
 
-	return &result.Result, nil
+	return &result, nil
 }
 
 // GetDownloadInfo retrieves download information for a track
 func (c *Client) GetDownloadInfo(trackID string) ([]DownloadInfo, error) {
 	endpoint := fmt.Sprintf("%s/tracks/%s/download-info", baseURL, trackID)
 
-	req, err := http.NewRequest("GET", endpoint, nil)
+	resp, err := c.get(endpoint, nil)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-
-	// Add authorization header
-	req.Header.Set("Authorization", "OAuth "+c.Token)
-
-	// Make the request
-	resp, err := c.HTTPClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to make request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	// Read response body
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response body: %w", err)
-	}
-
-	// Check for non-200 status code
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(body))
+		return nil, fmt.Errorf("failed to get download info: %w", err)
 	}
 
 	// Parse JSON response
-	var result struct {
-		Result []DownloadInfo `json:"result"`
-	}
+	var result []DownloadInfo
 
-	if err := json.Unmarshal(body, &result); err != nil {
+	if err := json.Unmarshal(resp, &result); err != nil {
 		return nil, fmt.Errorf("failed to parse JSON response: %w", err)
 	}
 
-	return result.Result, nil
+	return result, nil
 }
 
 // GetDirectLink gets the direct download link from the XML response
@@ -516,52 +500,28 @@ func (c *Client) UserLikesTracks() ([]Track, error) {
 
 	endpoint := fmt.Sprintf("%s/users/%s/likes/tracks", baseURL, c.UserID)
 
-	// Create request
-	req, err := http.NewRequest("GET", endpoint, nil)
+	resp, err := c.get(endpoint, nil)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-
-	// Set headers
-	req.Header.Set("Authorization", "OAuth "+c.Token)
-
-	// Make the request
-	resp, err := c.HTTPClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to make request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	// Read response body
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response body: %w", err)
-	}
-
-	// Check for non-200 status code
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(body))
+		return nil, fmt.Errorf("failed to get liked tracks: %w", err)
 	}
 
 	// Parse JSON response
 	var result struct {
-		Result struct {
-			Library struct {
-				Tracks []struct {
-					ID      string `json:"id"`
-					AlbumID string `json:"albumId"`
-				} `json:"tracks"`
+		Library struct {
+			Tracks []struct {
+				ID      string `json:"id"`
+				AlbumID string `json:"albumId"`
 			} `json:"tracks"`
-		} `json:"result"`
+		} `json:"library"`
 	}
 
-	if err := json.Unmarshal(body, &result); err != nil {
+	if err := json.Unmarshal(resp, &result); err != nil {
 		return nil, fmt.Errorf("failed to parse JSON response: %w", err)
 	}
 
 	// Extract track IDs
-	trackIDs := make([]string, len(result.Result.Library.Tracks))
-	for i, track := range result.Result.Library.Tracks {
+	trackIDs := make([]string, len(result.Library.Tracks))
+	for i, track := range result.Library.Tracks {
 		if track.AlbumID != "" {
 			trackIDs[i] = track.ID + ":" + track.AlbumID
 		} else {
@@ -573,36 +533,46 @@ func (c *Client) UserLikesTracks() ([]Track, error) {
 	return c.FetchTracks(trackIDs)
 }
 
+func (c *Client) UserLikesTracksAdd(trackIds []string) (bool, error) {
+	if c.UserID == "" {
+		return false, fmt.Errorf("user ID is not set, please initialize the client properly")
+	}
+
+	endpoint := fmt.Sprintf("%s/users/%s/likes/tracks/add-multiple", baseURL, c.UserID)
+
+	data := url.Values{}
+	data.Set("trackIds", strings.Join(trackIds, ","))
+
+	// Create request
+	req, err := http.NewRequest("POST", endpoint, strings.NewReader(data.Encode()))
+	if err != nil {
+		return false, fmt.Errorf("failed to create request: %w", err)
+	}
+
+	req.Header.Set("Authorization", "OAuth "+c.Token)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	resp, err := c.HTTPClient.Do(req)
+	if err != nil {
+		return false, fmt.Errorf("failed to make request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return false, fmt.Errorf("failed to read response body: %w", err)
+	}
+
+	if resp.StatusCode != http.StatusOK {
+		return false, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(body))
+	}
+	return resp.StatusCode == http.StatusOK, nil
+}
+
 // PrintTracks prints track information to stdout
 func (sr *SearchResult) PrintTracks() {
 	fmt.Printf("Found %d tracks:\n", sr.Tracks.Total)
 	for i, track := range sr.Tracks.Tracks {
-		artistNames := ""
-		for j, artist := range track.Artists {
-			if j > 0 {
-				artistNames += ", "
-			}
-			artistNames += artist.Name
-		}
-
-		albumTitle := ""
-		if len(track.Albums) > 0 {
-			albumTitle = track.Albums[0].Title
-		}
-
-		durationSec := track.DurationMs / 1000
-		minutes := durationSec / 60
-		seconds := durationSec % 60
-
-		fmt.Printf("%d. %s - %s (%s) [%d:%02d]\n",
-			i+1, artistNames, track.Title, albumTitle, minutes, seconds)
-	}
-}
-
-// PrintTracks prints a list of tracks to stdout
-func PrintTracks(tracks []Track) {
-	fmt.Printf("Found %d liked tracks:\n", len(tracks))
-	for i, track := range tracks {
 		artistNames := ""
 		for j, artist := range track.Artists {
 			if j > 0 {
