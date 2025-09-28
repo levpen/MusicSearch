@@ -1,11 +1,13 @@
 package yandex
 
 import (
+	"bytes"
 	"crypto/md5"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -43,6 +45,10 @@ type Artist struct {
 	Name string      `json:"name"`
 }
 
+type Playlist struct {
+	ID json.Number `json:"id"`
+}
+
 // SearchResult represents the result of a search query
 type SearchResult struct {
 	Tracks struct {
@@ -69,6 +75,10 @@ type Account struct {
 	FullName  string `json:"full_name"`
 	FirstName string `json:"first_name"`
 	LastName  string `json:"second_name"`
+}
+
+type MusicObject interface {
+	Track | Album | Artist | Playlist
 }
 
 // NewClient creates a new Yandex Music API client
@@ -116,6 +126,12 @@ func (c *Client) get(endpoint string, params *url.Values) (json.RawMessage, erro
 		return nil, fmt.Errorf("failed to read response body: %w", err)
 	}
 
+	var prettyJSON bytes.Buffer
+	if err := json.Indent(&prettyJSON, body, "", "\t"); err != nil {
+		return nil, fmt.Errorf("test %w", err)
+	}
+	log.Println(prettyJSON.String())
+
 	// Check for non-200 status code
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(body))
@@ -160,6 +176,12 @@ func (c *Client) post(endpoint string, data *url.Values) (json.RawMessage, error
 		return nil, fmt.Errorf("failed to read response body: %w", err)
 	}
 
+	var prettyJSON bytes.Buffer
+	if err := json.Indent(&prettyJSON, body, "", "\t"); err != nil {
+		return nil, fmt.Errorf("test %w", err)
+	}
+	log.Println(prettyJSON.String())
+
 	// Check for non-200 status code
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(body))
@@ -197,34 +219,54 @@ func (c *Client) AccountStatus() (*Account, error) {
 	return &result.Account, nil
 }
 
-// FetchTracks retrieves detailed track information by track IDs
-func (c *Client) FetchTracks(trackIds []string) ([]Track, error) {
-	endpoint := fmt.Sprintf("%s/tracks", baseURL)
+// getList retrieves detailed MusicObject information by IDs
+func (c *Client) getList(objectType string, ids []string) (json.RawMessage, error) {
+	var builder strings.Builder
+	builder.WriteString(fmt.Sprintf("%s/%ss", baseURL, objectType))
+	if objectType == "playlist" {
+		builder.WriteString("/list")
+	}
+	endpoint := builder.String()
 
 	// Prepare form data
 	data := url.Values{}
-	data.Set("track-ids", strings.Join(trackIds, ","))
+	data.Set(fmt.Sprintf("%s-ids", objectType), strings.Join(ids, ","))
 
 	resp, err := c.post(endpoint, &data)
 	if err != nil {
-		return nil, fmt.Errorf("failed to fetch tracks: %w", err)
+		return nil, fmt.Errorf("failed to fetch %ss: %w", objectType, err)
+	}
+	return resp, nil
+}
+
+func getMusicObjects[T any](c *Client, objectType string, ids []string) ([]T, error) {
+	resp, err := c.getList(objectType, ids)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get %s list: %w", objectType, err)
 	}
 
-	// Parse JSON response
-	var result []Track
-
-	// Debug logging
-	// var prettyJSON bytes.Buffer
-	// if err := json.Indent(&prettyJSON, body, "", "\t"); err != nil {
-	// 	return nil, fmt.Errorf("test %w", err)
-	// }
-	// log.Println(prettyJSON.String())
-
+	var result []T
 	if err := json.Unmarshal(resp, &result); err != nil {
 		return nil, fmt.Errorf("failed to parse JSON response: %w", err)
 	}
 
 	return result, nil
+}
+
+func (c *Client) Tracks(trackIds []string) ([]Track, error) {
+	return getMusicObjects[Track](c, "track", trackIds)
+}
+
+func (c *Client) Albums(albumIds []string) ([]Album, error) {
+	return getMusicObjects[Album](c, "album", albumIds)
+}
+
+func (c *Client) Artists(artistIds []string) ([]Artist, error) {
+	return getMusicObjects[Artist](c, "artist", artistIds)
+}
+
+func (c *Client) PlaylistsList(playlistIds []string) ([]Album, error) {
+	return getMusicObjects[Album](c, "album", playlistIds)
 }
 
 // Search searches for tracks by query
@@ -244,13 +286,6 @@ func (c *Client) Search(query string) (*SearchResult, error) {
 
 	// Parse JSON response
 	var result SearchResult
-
-	// Debug logging
-	// var prettyJSON bytes.Buffer
-	// if err := json.Indent(&prettyJSON, resp, "", "\t"); err != nil {
-	// 	return nil, fmt.Errorf("test %w", err)
-	// }
-	// log.Println(string(prettyJSON.Bytes()))
 
 	if err := json.Unmarshal(resp, &result); err != nil {
 		return nil, fmt.Errorf("failed to parse JSON response: %w", err)
@@ -458,37 +493,41 @@ func (c *Client) PlayAudio(
 	data.Set("playlist-id", playlistID)
 	data.Set("client-now", clientNow)
 
+	_, err := c.post(endpoint, &data)
+	if err != nil {
+		return false, fmt.Errorf("failed to play audio: %w", err)
+	}
 	// Create request
-	req, err := http.NewRequest("POST", endpoint, strings.NewReader(data.Encode()))
-	if err != nil {
-		return false, fmt.Errorf("failed to create request: %w", err)
-	}
+	// req, err := http.NewRequest("POST", endpoint, strings.NewReader(data.Encode()))
+	// if err != nil {
+	// 	return false, fmt.Errorf("failed to create request: %w", err)
+	// }
 
-	// Set headers
-	req.Header.Set("Authorization", "OAuth "+c.Token)
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	// // Set headers
+	// req.Header.Set("Authorization", "OAuth "+c.Token)
+	// req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	// Make the request
-	resp, err := c.HTTPClient.Do(req)
-	if err != nil {
-		return false, fmt.Errorf("failed to make request: %w", err)
-	}
-	defer resp.Body.Close()
+	// // Make the request
+	// resp, err := c.HTTPClient.Do(req)
+	// if err != nil {
+	// 	return false, fmt.Errorf("failed to make request: %w", err)
+	// }
+	// defer resp.Body.Close()
 
-	// Read response body
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return false, fmt.Errorf("failed to read response body: %w", err)
-	}
+	// // Read response body
+	// body, err := io.ReadAll(resp.Body)
+	// if err != nil {
+	// 	return false, fmt.Errorf("failed to read response body: %w", err)
+	// }
 
-	// Check for non-200 status code
-	if resp.StatusCode != http.StatusOK {
-		return false, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(body))
-	}
+	// // Check for non-200 status code
+	// if resp.StatusCode != http.StatusOK {
+	// 	return false, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(body))
+	// }
 
 	// Check if the response is "ok"
-	result := string(body)
-	return result == "ok", nil
+	// result := string(body)
+	return true, nil
 }
 
 // UserLikesTracks retrieves tracks liked by the user
@@ -530,43 +569,53 @@ func (c *Client) UserLikesTracks() ([]Track, error) {
 	}
 
 	// Fetch detailed track information
-	return c.FetchTracks(trackIDs)
+	return c.Tracks(trackIDs)
 }
 
-func (c *Client) UserLikesTracksAdd(trackIds []string) (bool, error) {
+func (c *Client) likeAction(objectType string, ids []string, remove bool) (bool, error) {
 	if c.UserID == "" {
 		return false, fmt.Errorf("user ID is not set, please initialize the client properly")
 	}
 
-	endpoint := fmt.Sprintf("%s/users/%s/likes/tracks/add-multiple", baseURL, c.UserID)
+	action := "add-multiple"
+	if remove {
+		action = "remove"
+	}
+	endpoint := fmt.Sprintf("%s/users/%s/%ss/tracks/%s", baseURL, c.UserID, objectType, action)
 
 	data := url.Values{}
-	data.Set("trackIds", strings.Join(trackIds, ","))
+	data.Set("trackIds", strings.Join(ids, ","))
 
-	// Create request
-	req, err := http.NewRequest("POST", endpoint, strings.NewReader(data.Encode()))
+	_, err := c.post(endpoint, &data)
 	if err != nil {
-		return false, fmt.Errorf("failed to create request: %w", err)
+		return false, fmt.Errorf("failed to like tracks: %w", err)
 	}
 
-	req.Header.Set("Authorization", "OAuth "+c.Token)
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	return true, nil
+}
 
-	resp, err := c.HTTPClient.Do(req)
-	if err != nil {
-		return false, fmt.Errorf("failed to make request: %w", err)
-	}
-	defer resp.Body.Close()
+func (c *Client) UserLikesTracksAdd(trackIds []string) (bool, error) {
+	return c.likeAction("track", trackIds, false)
+}
 
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return false, fmt.Errorf("failed to read response body: %w", err)
-	}
+func (c *Client) UserLikesTracksRemove(trackIds []string) (bool, error) {
+	return c.likeAction("track", trackIds, true)
+}
 
-	if resp.StatusCode != http.StatusOK {
-		return false, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(body))
-	}
-	return resp.StatusCode == http.StatusOK, nil
+func (c *Client) UserLikesAlbumsAdd(albumIds []string) (bool, error) {
+	return c.likeAction("album", albumIds, false)
+}
+
+func (c *Client) UserLikesAlbumsRemove(albumIds []string) (bool, error) {
+	return c.likeAction("album", albumIds, true)
+}
+
+func (c *Client) UserLikesPlaylistsAdd(playlistIds []string) (bool, error) {
+	return c.likeAction("playlist", playlistIds, false)
+}
+
+func (c *Client) UserLikesPlaylistsRemove(playlistIds []string) (bool, error) {
+	return c.likeAction("playlist", playlistIds, true)
 }
 
 // PrintTracks prints track information to stdout
