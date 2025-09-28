@@ -103,6 +103,12 @@ func main() {
 					fmt.Printf("%d. %s - %s (%s) [%d:%02d]\n",
 						i+1, artistNames, track.Title, albumTitle, minutes, seconds)
 				}
+			} else if subCommand == "albums" {
+				_, err := client.UserLikesAlbums()
+				if err != nil {
+					fmt.Printf("Failed to fetch liked albums: %v\n", err)
+					continue
+				}
 			}
 
 		case "like":

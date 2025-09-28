@@ -27,26 +27,357 @@ type Client struct {
 
 // Track represents a music track
 type Track struct {
-	ID         json.Number `json:"id"`
-	Title      string      `json:"title"`
-	Artists    []Artist    `json:"artists"`
-	Albums     []Album     `json:"albums"`
-	DurationMs int         `json:"durationMs"`
-	Available  bool        `json:"available"`
+	ID                             json.Number        `json:"id"`
+	Title                          string             `json:"title,omitempty"`
+	Available                      bool               `json:"available,omitempty"`
+	Artists                        []Artist           `json:"artists,omitempty"`
+	Albums                         []Album            `json:"albums,omitempty"`
+	AvailableForPremiumUsers       bool               `json:"availableForPremiumUsers,omitempty"`
+	LyricsAvailable                bool               `json:"lyricsAvailable,omitempty"`
+	PoetryLoverMatches             []PoetryLoverMatch `json:"poetryLoverMatches,omitempty"`
+	Best                           bool               `json:"best,omitempty"`
+	RealID                         json.Number        `json:"realId,omitempty"`
+	OgImage                        string             `json:"ogImage,omitempty"`
+	Type                           string             `json:"type,omitempty"`
+	CoverURI                       string             `json:"coverUri,omitempty"`
+	Major                          *Major             `json:"major,omitempty"`
+	DurationMs                     int                `json:"durationMs,omitempty"`
+	StorageDir                     string             `json:"storageDir,omitempty"`
+	FileSize                       int                `json:"fileSize,omitempty"`
+	Substituted                    *Track             `json:"substituted,omitempty"`
+	MatchedTrack                   *Track             `json:"matchedTrack,omitempty"`
+	Normalization                  *Normalization     `json:"normalization,omitempty"`
+	Error                          string             `json:"error,omitempty"`
+	CanPublish                     bool               `json:"canPublish,omitempty"`
+	State                          string             `json:"state,omitempty"`
+	DesiredVisibility              string             `json:"desiredVisibility,omitempty"`
+	Filename                       string             `json:"filename,omitempty"`
+	UserInfo                       *User              `json:"userInfo,omitempty"`
+	MetaData                       *MetaData          `json:"metaData,omitempty"`
+	Regions                        []string           `json:"regions,omitempty"`
+	AvailableAsRbt                 bool               `json:"availableAsRbt,omitempty"`
+	ContentWarning                 string             `json:"contentWarning,omitempty"`
+	Explicit                       bool               `json:"explicit,omitempty"`
+	PreviewDurationMs              int                `json:"previewDurationMs,omitempty"`
+	AvailableFullWithoutPermission bool               `json:"availableFullWithoutPermission,omitempty"`
+	Version                        string             `json:"version,omitempty"`
+	RememberPosition               bool               `json:"rememberPosition,omitempty"`
+	BackgroundVideoUri             string             `json:"backgroundVideoUri,omitempty"`
+	ShortDescription               string             `json:"shortDescription,omitempty"`
+	IsSuitableForChildren          bool               `json:"isSuitableForChildren,omitempty"`
+	TrackSource                    string             `json:"trackSource,omitempty"`
+	AvailableForOptions            []string           `json:"availableForOptions,omitempty"`
+	R128                           *R128              `json:"r128,omitempty"`
+	LyricsInfo                     *LyricsInfo        `json:"lyricsInfo,omitempty"`
+	TrackSharingFlag               string             `json:"trackSharingFlag,omitempty"`
+}
+
+type PoetryLoverMatch struct {
+	// Fields for poetry lover match
+	Match string `json:"match,omitempty"`
+}
+
+type Major struct {
+	ID   int    `json:"id,omitempty"`
+	Name string `json:"name,omitempty"`
+}
+
+type Normalization struct {
+	Gain float64 `json:"gain,omitempty"`
+	Peak int     `json:"peak,omitempty"`
+}
+
+type R128 struct {
+	I  float64 `json:"i,omitempty"`
+	Tp float64 `json:"tp,omitempty"`
+}
+
+type LyricsInfo struct {
+	HasAvailableSyncLyrics bool `json:"hasAvailableSyncLyrics,omitempty"`
+	HasAvailableTextLyrics bool `json:"hasAvailableTextLyrics,omitempty"`
+}
+
+type MetaData struct {
+	Album    string `json:"album,omitempty"`
+	Volume   int    `json:"volume,omitempty"`
+	Year     int    `json:"year,omitempty"`
+	Number   int    `json:"number,omitempty"`
+	Genre    string `json:"genre,omitempty"`
+	Lyricist string `json:"lyricist,omitempty"`
+	Version  string `json:"version,omitempty"`
+	Composer string `json:"composer,omitempty"`
 }
 
 type Album struct {
-	ID    json.Number `json:"id"`
-	Title string      `json:"title"`
+	ID                       json.Number    `json:"id"`
+	Error                    string         `json:"error,omitempty"`
+	Title                    string         `json:"title"`
+	TrackCount               int            `json:"trackCount,omitempty"`
+	Artists                  []Artist       `json:"artists,omitempty"`
+	Labels                   []interface{}  `json:"labels,omitempty"` // Can be Label objects or strings
+	Available                bool           `json:"available,omitempty"`
+	AvailableForPremiumUsers bool           `json:"availableForPremiumUsers,omitempty"`
+	Version                  string         `json:"version,omitempty"`
+	CoverURI                 string         `json:"coverUri,omitempty"`
+	ContentWarning           string         `json:"contentWarning,omitempty"`
+	OriginalReleaseYear      int            `json:"originalReleaseYear,omitempty"`
+	Genre                    string         `json:"genre,omitempty"`
+	TextColor                string         `json:"textColor,omitempty"`
+	ShortDescription         string         `json:"shortDescription,omitempty"`
+	Description              string         `json:"description,omitempty"`
+	IsPremiere               bool           `json:"isPremiere,omitempty"`
+	IsBanner                 bool           `json:"isBanner,omitempty"`
+	MetaType                 string         `json:"metaType,omitempty"`
+	StorageDir               string         `json:"storageDir,omitempty"`
+	OgImage                  string         `json:"ogImage,omitempty"`
+	Recent                   bool           `json:"recent,omitempty"`
+	VeryImportant            bool           `json:"veryImportant,omitempty"`
+	AvailableForMobile       bool           `json:"availableForMobile,omitempty"`
+	AvailablePartially       bool           `json:"availablePartially,omitempty"`
+	Bests                    []int          `json:"bests,omitempty"`
+	Duplicates               []Album        `json:"duplicates,omitempty"`
+	Prerolls                 []interface{}  `json:"prerolls,omitempty"`
+	Volumes                  [][]Track      `json:"volumes,omitempty"` // Volumes contain tracks organized by discs
+	Year                     int            `json:"year,omitempty"`
+	ReleaseDate              string         `json:"releaseDate,omitempty"`
+	Type                     string         `json:"type,omitempty"`
+	TrackPosition            *TrackPosition `json:"trackPosition,omitempty"`
+	Regions                  []string       `json:"regions,omitempty"`
+	AvailableAsRbt           bool           `json:"availableAsRbt,omitempty"`
+	LyricsAvailable          bool           `json:"lyricsAvailable,omitempty"`
+	RememberPosition         bool           `json:"rememberPosition,omitempty"`
+	Albums                   []Album        `json:"albums,omitempty"`
+	DurationMs               int            `json:"durationMs,omitempty"`
+	Explicit                 bool           `json:"explicit,omitempty"`
+	StartDate                string         `json:"startDate,omitempty"`
+	LikesCount               int            `json:"likesCount,omitempty"`
+	Deprecation              *Deprecation   `json:"deprecation,omitempty"`
+	AvailableRegions         []string       `json:"availableRegions,omitempty"`
+	AvailableForOptions      []string       `json:"availableForOptions,omitempty"`
 }
 
 type Artist struct {
+	ID                  json.Number   `json:"id"`
+	Error               string        `json:"error,omitempty"`
+	Reason              string        `json:"reason,omitempty"`
+	Name                string        `json:"name"`
+	Cover               *Cover        `json:"cover,omitempty"`
+	Various             bool          `json:"various,omitempty"`
+	Composer            bool          `json:"composer,omitempty"`
+	Genres              []string      `json:"genres,omitempty"`
+	OgImage             string        `json:"ogImage,omitempty"`
+	OpImage             string        `json:"opImage,omitempty"`
+	Counts              *Counts       `json:"counts,omitempty"`
+	Available           bool          `json:"available,omitempty"`
+	Ratings             *Ratings      `json:"ratings,omitempty"`
+	Links               []Link        `json:"links,omitempty"`
+	TicketsAvailable    bool          `json:"ticketsAvailable,omitempty"`
+	LikesCount          int           `json:"likesCount,omitempty"`
+	PopularTracks       []Track       `json:"popularTracks,omitempty"`
+	Regions             []string      `json:"regions,omitempty"`
+	Decomposed          []interface{} `json:"decomposed,omitempty"` // Can contain strings and Artist objects
+	HandMadeDescription string        `json:"handMadeDescription,omitempty"`
+	Description         *Description  `json:"description,omitempty"`
+	Countries           []string      `json:"countries,omitempty"`
+	EnWikipediaLink     string        `json:"enWikipediaLink,omitempty"`
+	DbAliases           []string      `json:"dbAliases,omitempty"`
+	InitDate            string        `json:"initDate,omitempty"`
+	EndDate             string        `json:"endDate,omitempty"`
+	YaMoneyId           string        `json:"yaMoneyId,omitempty"`
+}
+
+type Cover struct {
+	Type     string   `json:"type,omitempty"`
+	Uri      string   `json:"uri,omitempty"`
+	ItemsUri []string `json:"itemsUri,omitempty"`
+	Custom   bool     `json:"custom,omitempty"`
+}
+
+type Counts struct {
+	Tracks       int `json:"tracks,omitempty"`
+	DirectAlbums int `json:"directAlbums,omitempty"`
+	AlsoAlbums   int `json:"alsoAlbums,omitempty"`
+	AlsoTracks   int `json:"alsoTracks,omitempty"`
+}
+
+type Ratings struct {
+	Week    int `json:"week,omitempty"`
+	Month   int `json:"month,omitempty"`
+	Overall int `json:"overall,omitempty"`
+}
+
+type Link struct {
+	Title string `json:"title,omitempty"`
+	Href  string `json:"href,omitempty"`
+	Type  string `json:"type,omitempty"`
+}
+
+type Description struct {
+	Text   string `json:"text,omitempty"`
+	Url    string `json:"url,omitempty"`
+	Uri    string `json:"uri,omitempty"`
+	Image  string `json:"image,omitempty"`
+	Source string `json:"source,omitempty"`
+}
+
+type TrackPosition struct {
+	Disc  int `json:"disc"`
+	Track int `json:"track"`
+}
+
+type Deprecation struct {
+	Reason string `json:"reason"`
+}
+
+type Label struct {
 	ID   json.Number `json:"id"`
 	Name string      `json:"name"`
 }
 
 type Playlist struct {
-	ID json.Number `json:"id"`
+	Owner                 *User            `json:"owner,omitempty"`
+	Cover                 *Cover           `json:"cover,omitempty"`
+	MadeFor               *MadeFor         `json:"madeFor,omitempty"`
+	PlayCounter           *PlayCounter     `json:"playCounter,omitempty"`
+	PlaylistAbsence       *PlaylistAbsence `json:"playlistAbsence,omitempty"`
+	UID                   int              `json:"uid,omitempty"`
+	Kind                  int              `json:"kind,omitempty"`
+	Title                 string           `json:"title,omitempty"`
+	TrackCount            int              `json:"trackCount,omitempty"`
+	Tags                  []interface{}    `json:"tags,omitempty"`
+	Revision              int              `json:"revision,omitempty"`
+	Snapshot              int              `json:"snapshot,omitempty"`
+	Visibility            string           `json:"visibility,omitempty"`
+	Collective            bool             `json:"collective,omitempty"`
+	URLPart               string           `json:"urlPart,omitempty"`
+	Created               string           `json:"created,omitempty"`
+	Modified              string           `json:"modified,omitempty"`
+	Available             bool             `json:"available,omitempty"`
+	IsBanner              bool             `json:"isBanner,omitempty"`
+	IsPremiere            bool             `json:"isPremiere,omitempty"`
+	DurationMs            int              `json:"durationMs,omitempty"`
+	OgImage               string           `json:"ogImage,omitempty"`
+	OgTitle               string           `json:"ogTitle,omitempty"`
+	OgDescription         string           `json:"ogDescription,omitempty"`
+	Image                 string           `json:"image,omitempty"`
+	CoverWithoutText      *Cover           `json:"coverWithoutText,omitempty"`
+	Contest               *Contest         `json:"contest,omitempty"`
+	BackgroundColor       string           `json:"backgroundColor,omitempty"`
+	TextColor             string           `json:"textColor,omitempty"`
+	IDForFrom             string           `json:"idForFrom,omitempty"`
+	DummyDescription      string           `json:"dummyDescription,omitempty"`
+	DummyPageDescription  string           `json:"dummyPageDescription,omitempty"`
+	DummyCover            *Cover           `json:"dummyCover,omitempty"`
+	DummyRolloverCover    *Cover           `json:"dummyRolloverCover,omitempty"`
+	OgData                *OpenGraphData   `json:"ogData,omitempty"`
+	Branding              *Brand           `json:"branding,omitempty"`
+	MetrikaID             int              `json:"metrikaId,omitempty"`
+	Coauthors             []int            `json:"coauthors,omitempty"`
+	TopArtist             []Artist         `json:"topArtist,omitempty"`
+	RecentTracks          []TrackID        `json:"recentTracks,omitempty"`
+	Tracks                []TrackShort     `json:"tracks,omitempty"`
+	Prerolls              []interface{}    `json:"prerolls,omitempty"`
+	LikesCount            int              `json:"likesCount,omitempty"`
+	SimilarPlaylists      []Playlist       `json:"similarPlaylists,omitempty"`
+	LastOwnerPlaylists    []Playlist       `json:"lastOwnerPlaylists,omitempty"`
+	GeneratedPlaylistType string           `json:"generatedPlaylistType,omitempty"`
+	AnimatedCoverURI      string           `json:"animatedCoverUri,omitempty"`
+	EverPlayed            bool             `json:"everPlayed,omitempty"`
+	Description           string           `json:"description,omitempty"`
+	DescriptionFormatted  string           `json:"descriptionFormatted,omitempty"`
+	PlaylistUUID          string           `json:"playlistUuid,omitempty"`
+	Type                  string           `json:"type,omitempty"`
+	Ready                 bool             `json:"ready,omitempty"`
+	IsForFrom             interface{}      `json:"isForFrom,omitempty"`
+	Regions               interface{}      `json:"regions,omitempty"`
+	CustomWave            *CustomWave      `json:"customWave,omitempty"`
+	Pager                 *Pager           `json:"pager,omitempty"`
+}
+
+type User struct {
+	UID              int    `json:"uid,omitempty"`
+	Login            string `json:"login,omitempty"`
+	Name             string `json:"name,omitempty"`
+	FullName         string `json:"fullName,omitempty"`
+	FirstName        string `json:"firstName,omitempty"`
+	SecondName       string `json:"secondName,omitempty"`
+	DisplayName      string `json:"displayName,omitempty"`
+	RealName         string `json:"realName,omitempty"`
+	Birthday         string `json:"birthday,omitempty"`
+	Region           int    `json:"region,omitempty"`
+	Language         string `json:"language,omitempty"`
+	Gender           string `json:"gender,omitempty"`
+	ServiceAvailable bool   `json:"serviceAvailable,omitempty"`
+	Country          string `json:"country,omitempty"`
+	IsSubscribed     bool   `json:"isSubscribed,omitempty"`
+}
+
+type MadeFor struct {
+	User        *User  `json:"user,omitempty"`
+	Timestamp   string `json:"timestamp,omitempty"`
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+type PlayCounter struct {
+	Value       int    `json:"value,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+type PlaylistAbsence struct {
+	Kind   int    `json:"kind,omitempty"`
+	Reason string `json:"reason,omitempty"`
+}
+
+type OpenGraphData struct {
+	Title       string `json:"title,omitempty"`
+	Description string `json:"description,omitempty"`
+	Image       string `json:"image,omitempty"`
+}
+
+type Brand struct {
+	BackgroundImageURI string `json:"backgroundImageUri,omitempty"`
+	Replica            string `json:"replica,omitempty"`
+	TextColor          string `json:"textColor,omitempty"`
+}
+
+type Contest struct {
+	Active      bool   `json:"active,omitempty"`
+	Description string `json:"description,omitempty"`
+	Image       string `json:"image,omitempty"`
+	Title       string `json:"title,omitempty"`
+	URL         string `json:"url,omitempty"`
+}
+
+type TrackID struct {
+	ID      string `json:"id,omitempty"`
+	AlbumID string `json:"albumId,omitempty"`
+}
+
+type TrackShort struct {
+	ID         string `json:"id,omitempty"`
+	TrackID    string `json:"trackId,omitempty"`
+	AlbumID    string `json:"albumId,omitempty"`
+	PlaylistID string `json:"playlistId,omitempty"`
+	Order      int    `json:"order,omitempty"`
+	Timestamp  string `json:"timestamp,omitempty"`
+	Recent     bool   `json:"recent,omitempty"`
+	Track      *Track `json:"track,omitempty"`
+	Reason     string `json:"reason,omitempty"`
+}
+
+type CustomWave struct {
+	// Fields for custom wave
+	Active      bool   `json:"active,omitempty"`
+	Description string `json:"description,omitempty"`
+	Image       string `json:"image,omitempty"`
+	Title       string `json:"title,omitempty"`
+}
+
+type Pager struct {
+	Page  int `json:"page,omitempty"`
+	Total int `json:"total,omitempty"`
+	Size  int `json:"size,omitempty"`
 }
 
 // SearchResult represents the result of a search query
@@ -530,16 +861,23 @@ func (c *Client) PlayAudio(
 	return true, nil
 }
 
-// UserLikesTracks retrieves tracks liked by the user
-func (c *Client) UserLikesTracks() ([]Track, error) {
-	// Ensure we have a user ID
+func (c *Client) getLikes(objectType string) (json.RawMessage, error) {
 	if c.UserID == "" {
 		return nil, fmt.Errorf("user ID is not set, please initialize the client properly")
 	}
 
-	endpoint := fmt.Sprintf("%s/users/%s/likes/tracks", baseURL, c.UserID)
+	endpoint := fmt.Sprintf("%s/users/%s/likes/%ss", baseURL, c.UserID, objectType)
 
 	resp, err := c.get(endpoint, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get liked %ss: %w", objectType, err)
+	}
+	return resp, nil
+}
+
+// UserLikesTracks retrieves tracks liked by the user
+func (c *Client) UserLikesTracks() ([]Track, error) {
+	resp, err := c.getLikes("track")
 	if err != nil {
 		return nil, fmt.Errorf("failed to get liked tracks: %w", err)
 	}
@@ -570,6 +908,14 @@ func (c *Client) UserLikesTracks() ([]Track, error) {
 
 	// Fetch detailed track information
 	return c.Tracks(trackIDs)
+}
+
+func (c *Client) UserLikesAlbums() ([]Album, error) {
+	_, err := c.getLikes("album")
+	if err != nil {
+		return nil, fmt.Errorf("failed to get liked albums: %w", err)
+	}
+	return []Album{}, nil
 }
 
 func (c *Client) likeAction(objectType string, ids []string, remove bool) (bool, error) {
