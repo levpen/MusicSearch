@@ -805,6 +805,65 @@ func (c *Client) DownloadTrackBytes(trackID, codec string, bitrate int) ([]byte,
 	return data, nil
 }
 
+// DownloadAlbum downloads all tracks in an album by its ID to a specified directory
+func (c *Client) DownloadAlbum(albumID string, directory, codec string, bitrate int) error {
+	// Get album information
+	album, err := c.AlbumWithTracks(albumID)
+	if err != nil {
+		return fmt.Errorf("failed to get album info: %w", err)
+	}
+
+	// Create directory if it doesn't exist
+	if _, err := os.Stat(directory); os.IsNotExist(err) {
+		err := os.MkdirAll(directory, os.ModePerm)
+		if err != nil {
+			return fmt.Errorf("failed to create directory: %w", err)
+		}
+	}
+
+	// Download each track in the volumes
+	trackCount := 0
+	for _, volume := range album.Volumes {
+		for _, track := range volume {
+			// Generate filename with track number and title
+			trackCount++
+			artistNames := ""
+			for i, artist := range track.Artists {
+				if i > 0 {
+					artistNames += " & "
+				}
+				artistNames += artist.Name
+			}
+
+			// Clean up track title for filename
+			cleanTitle := strings.ReplaceAll(track.Title, "/", "_")
+			cleanTitle = strings.ReplaceAll(cleanTitle, "\\", "_")
+			cleanTitle = strings.ReplaceAll(cleanTitle, ":", "_")
+			cleanTitle = strings.ReplaceAll(cleanTitle, "*", "_")
+			cleanTitle = strings.ReplaceAll(cleanTitle, "?", "_")
+			cleanTitle = strings.ReplaceAll(cleanTitle, "\"", "_")
+			cleanTitle = strings.ReplaceAll(cleanTitle, "<", "_")
+			cleanTitle = strings.ReplaceAll(cleanTitle, ">", "_")
+			cleanTitle = strings.ReplaceAll(cleanTitle, "|", "_")
+
+			// Format track number with leading zero
+			trackNumber := fmt.Sprintf("%02d", trackCount)
+			filename := fmt.Sprintf("%s/%s - %s - %s.mp3", directory, trackNumber, artistNames, cleanTitle)
+
+			// Download the track
+			err := c.DownloadTrack(track.ID.String(), filename, codec, bitrate)
+			if err != nil {
+				log.Printf("Failed to download track %s: %v", track.Title, err)
+				continue // Continue with the next track instead of failing completely
+			}
+
+			log.Printf("Successfully downloaded track: %s", filename)
+		}
+	}
+
+	return nil
+}
+
 // PlayAudio sends the current state of the playing track
 func (c *Client) PlayAudio(
 	trackID string,
@@ -1041,4 +1100,18 @@ func (sr *SearchResult) PrintTracks() {
 		fmt.Printf("%d. %s - %s (%s) [%d:%02d]\n",
 			i+1, artistNames, track.Title, albumTitle, minutes, seconds)
 	}
+}
+
+func (c *Client) AlbumWithTracks(albumId string) (Album, error) {
+	endpoint := fmt.Sprintf("%s/albums/%s/with-tracks", baseURL, albumId)
+	resp, err := c.get(endpoint, nil)
+	if err != nil {
+		return Album{}, fmt.Errorf("failed to get album tracks: %w", err)
+	}
+
+	var result Album
+	if err := json.Unmarshal(resp, &result); err != nil {
+		return Album{}, fmt.Errorf("failed to parse JSON response: %w", err)
+	}
+	return result, nil
 }

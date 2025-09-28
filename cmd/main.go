@@ -27,29 +27,25 @@ func main() {
 	fmt.Println("  like <entity_type> <id> - Like an entity (track, album, artist, playlist) by ID")
 	fmt.Println("  unlike <entity_type> <id> - Unlike an entity (track, album, artist, playlist) by ID")
 	fmt.Println("  download <track_id> - Download a track by ID")
+	fmt.Println("  download album <album_id> - Download an entire album by ID")
 	fmt.Println("  fetch <object_type> <id1,id2,...> - Fetch objects by type and IDs (tracks, albums, artists, playlists)")
 	fmt.Println("  tracks <id1,id2,...> - Fetch tracks by IDs")
 	fmt.Println("  albums <id1,id2,...> - Fetch albums by IDs")
 	fmt.Println("  artists <id1,id2,...> - Fetch artists by IDs")
 	fmt.Println("  playlists <id1,id2,...> - Fetch playlists by IDs")
 	fmt.Println("  quit - Exit the application")
-
 	for {
 		fmt.Print("\nEnter command: ")
 		input, _ := reader.ReadString('\n')
 		input = strings.TrimSpace(input)
-
 		if input == "quit" || input == "q" {
 			break
 		}
-
 		parts := strings.Fields(input)
 		if len(parts) == 0 {
 			continue
 		}
-
 		command := parts[0]
-
 		switch command {
 		case "search":
 			if len(parts) < 2 {
@@ -145,7 +141,7 @@ func main() {
 
 				fmt.Printf("Found %d liked playlists:\n", len(playlists))
 				for i, playlist := range playlists {
-					fmt.Printf("%d. %s by %s (ID: %s)\n", i+1, playlist.Title, playlist.Owner.Name, playlist.Kind)
+					fmt.Printf("%d. %s by %s (ID: %s)\n", i+1, playlist.Title, playlist.Owner.Name, playlist.ID)
 				}
 			default:
 				fmt.Printf("Unknown liked entity type: %s\n", subCommand)
@@ -235,39 +231,96 @@ func main() {
 		case "download":
 			if len(parts) < 2 {
 				fmt.Println("Usage: download <track_id>")
+				fmt.Println("Usage: download album <album_id>")
 				continue
 			}
 
-			trackID := parts[1]
-			// Fetch detailed track information to get the title and artist for filename
-			tracks, err := client.Tracks([]string{trackID})
-			if err != nil {
-				fmt.Printf("Failed to fetch track details: %v\n", err)
-				continue
+			// Check if we're downloading an album
+			if len(parts) >= 3 && parts[1] == "album" {
+				albumID := parts[2]
+
+				// Fetch album information to get the title and artist for directory name
+				albums, err := client.Albums([]string{albumID})
+				if err != nil {
+					fmt.Printf("Failed to fetch album details: %v\n", err)
+					continue
+				}
+
+				if len(albums) == 0 {
+					fmt.Printf("No album found with ID: %s\n", albumID)
+					continue
+				}
+
+				album := albums[0]
+				// Create directory name using album artist and title
+				artistName := "Unknown Artist"
+				if len(album.Artists) > 0 {
+					artistName = album.Artists[0].Name
+				}
+
+				// Clean up names for directory name
+				cleanArtistName := strings.ReplaceAll(artistName, "/", "_")
+				cleanArtistName = strings.ReplaceAll(cleanArtistName, "\\\\", "_")
+				cleanArtistName = strings.ReplaceAll(cleanArtistName, ":", "_")
+				cleanArtistName = strings.ReplaceAll(cleanArtistName, "*", "_")
+				cleanArtistName = strings.ReplaceAll(cleanArtistName, "?", "_")
+				cleanArtistName = strings.ReplaceAll(cleanArtistName, "\"", "_")
+				cleanArtistName = strings.ReplaceAll(cleanArtistName, "<", "_")
+				cleanArtistName = strings.ReplaceAll(cleanArtistName, ">", "_")
+				cleanArtistName = strings.ReplaceAll(cleanArtistName, "|", "_")
+
+				cleanAlbumTitle := strings.ReplaceAll(album.Title, "/", "_")
+				cleanAlbumTitle = strings.ReplaceAll(cleanAlbumTitle, "\\\\", "_")
+				cleanAlbumTitle = strings.ReplaceAll(cleanAlbumTitle, ":", "_")
+				cleanAlbumTitle = strings.ReplaceAll(cleanAlbumTitle, "*", "_")
+				cleanAlbumTitle = strings.ReplaceAll(cleanAlbumTitle, "?", "_")
+				cleanAlbumTitle = strings.ReplaceAll(cleanAlbumTitle, "\"", "_")
+				cleanAlbumTitle = strings.ReplaceAll(cleanAlbumTitle, "<", "_")
+				cleanAlbumTitle = strings.ReplaceAll(cleanAlbumTitle, ">", "_")
+				cleanAlbumTitle = strings.ReplaceAll(cleanAlbumTitle, "|", "_")
+
+				directoryName := fmt.Sprintf("%s - %s", cleanArtistName, cleanAlbumTitle)
+				fmt.Printf("Downloading album: %s\n", directoryName)
+
+				err = client.DownloadAlbum(albumID, directoryName, "mp3", 192)
+				if err != nil {
+					fmt.Printf("Failed to download album: %v\n", err)
+					continue
+				}
+
+				fmt.Printf("Download of album %s completed\n", albumID)
+			} else {
+				trackID := parts[1]
+				// Fetch detailed track information to get the title and artist for filename
+				tracks, err := client.Tracks([]string{trackID})
+				if err != nil {
+					fmt.Printf("Failed to fetch track details: %v\n", err)
+					continue
+				}
+
+				if len(tracks) == 0 {
+					fmt.Printf("No track found with ID: %s\n", trackID)
+					continue
+				}
+
+				track := tracks[0]
+				// Print artist names
+				artistNames := make([]string, len(track.Artists))
+				for i, artist := range track.Artists {
+					artistNames[i] = artist.Name
+				}
+
+				filename := fmt.Sprintf("%s_%s.mp3", track.Title, strings.Join(artistNames, "_"))
+				fmt.Printf("Downloading track: %s\n", filename)
+
+				err = client.DownloadTrack(trackID, filename, "mp3", 192)
+				if err != nil {
+					fmt.Printf("Failed to download track: %v\n", err)
+					continue
+				}
+
+				fmt.Printf("Download of track %s completed\n", trackID)
 			}
-
-			if len(tracks) == 0 {
-				fmt.Printf("No track found with ID: %s\n", trackID)
-				continue
-			}
-
-			track := tracks[0]
-			// Print artist names
-			artistNames := make([]string, len(track.Artists))
-			for i, artist := range track.Artists {
-				artistNames[i] = artist.Name
-			}
-
-			filename := fmt.Sprintf("%s_%s.mp3", track.Title, strings.Join(artistNames, "_"))
-			fmt.Printf("Downloading track: %s\n", filename)
-
-			err = client.DownloadTrack(trackID, filename, "mp3", 192)
-			if err != nil {
-				fmt.Printf("Failed to download track: %v\n", err)
-				continue
-			}
-
-			fmt.Printf("Download of track %s completed\n", trackID)
 
 		case "fetch":
 			if len(parts) < 3 {
@@ -353,7 +406,7 @@ func main() {
 			}
 
 		default:
-			fmt.Printf("Unknown command: %s\n", command)
+			fmt.Printf("Unknown command: %s\\n", command)
 			fmt.Println("Available commands:")
 			fmt.Println("  search <query> - Search for tracks")
 			fmt.Println("  liked tracks - Get liked tracks")
@@ -363,6 +416,7 @@ func main() {
 			fmt.Println("  like <entity_type> <id> - Like an entity (track, album, artist, playlist) by ID")
 			fmt.Println("  unlike <entity_type> <id> - Unlike an entity (track, album, artist, playlist) by ID")
 			fmt.Println("  download <track_id> - Download a track by ID")
+			fmt.Println("  download album <album_id> - Download an entire album by ID")
 			fmt.Println("  fetch <object_type> <id1,id2,...> - Fetch objects by type and IDs (tracks, albums, artists, playlists)")
 			fmt.Println("  tracks <id1,id2,...> - Fetch tracks by IDs")
 			fmt.Println("  albums <id1,id2,...> - Fetch albums by IDs")
